@@ -12,6 +12,10 @@ const FILTERS = [
   { id: 'film-soft', name: 'Soft Film', css: 'saturate(.78) contrast(.94) brightness(1.04)' },
   { id: 'film-fade', name: 'Fade', css: 'sepia(.12) saturate(.82) contrast(.84) brightness(1.08)' },
   { id: 'film-cool', name: 'Film Cool', css: 'saturate(.9) contrast(1.03) hue-rotate(8deg)' },
+  { id: 'fuji-400', name: 'Fuji 400', css: 'saturate(1.12) contrast(1.03) sepia(.08) hue-rotate(-4deg)' },
+  { id: 'fuji-400h', name: 'Fuji 400H', css: 'saturate(.88) contrast(.98) brightness(1.04) hue-rotate(8deg)' },
+  { id: 'fuji-velvia', name: 'Fuji Velvia', css: 'saturate(1.5) contrast(1.12) brightness(1.01)' },
+  { id: 'fuji-classic', name: 'Fuji Classic', css: 'saturate(.82) contrast(.96) sepia(.12) brightness(1.04)' },
 ];
 const THEMES = [
   { id: 'classic',    name: 'Classic White', bg: '#ffffff', text: '#1a1a1a' },
@@ -49,9 +53,17 @@ const QR_INFO_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA4QAAACRCAIAA
 const state = {
   layout: LAYOUTS[0], filter: FILTERS[0], theme: THEMES[0], style: STYLES[0],
   label: '', font: FONTS[0], fontSize: 20,
-  cameraId: null, stream: null, shots: [], captureMode: 'auto', countdownSeconds: 3, capturing: false,
+  cameraId: null, stream: null, shots: [], productMode: 'strip', captureMode: 'auto', countdownSeconds: 3, capturing: false,
 };
 const screen = document.getElementById('screen');
+const INSTAX_LAYOUT = { id: 'instax', name: 'Instax Mini', shots: 1, cols: 1 };
+function activeLayout() { return state.productMode === 'instax' ? INSTAX_LAYOUT : state.layout; }
+function activeShotCount() { return activeLayout().shots; }
+function filtersForCurrentMode() {
+  return state.productMode === 'instax'
+    ? FILTERS.filter(f => f.id === 'none' || f.id.startsWith('fuji-'))
+    : FILTERS.filter(f => !f.id.startsWith('fuji-'));
+}
 
 function render(html) { screen.innerHTML = html; icons(); }
 function icons() { if (window.lucide) lucide.createIcons(); }
@@ -92,9 +104,12 @@ function showHome() {
       <section class="home-hero">
         <div class="home-copy">
           <div class="home-kicker">YOUR PRIVATE PHOTO BOOTH</div>
-          <h2>Little moments.<br><span>Made into strips.</span></h2>
-          <p>Pick a look, take a few photos, and make a keepsake that feels like yours.</p>
-          <button class="primary home-cta" id="enterBtn"><i data-lucide="camera"></i> Make a photo strip <i data-lucide="arrow-up-right"></i></button>
+          <h2>Little moments.<br><span>Made into keepsakes.</span></h2>
+          <p>Choose a photo booth strip or an Instax Mini card, then make it feel like yours.</p>
+          <div class="home-mode-choices" aria-label="Choose a photo format">
+            <button class="primary home-mode-choice" id="stripModeBtn"><i data-lucide="gallery-vertical-end"></i><span><strong>Photo Booth</strong><small>Multi-shot strips</small></span><i data-lucide="arrow-up-right"></i></button>
+            <button class="home-mode-choice" id="instaxModeBtn"><i data-lucide="image"></i><span><strong>Instax Mini</strong><small>One photo, instant-card style</small></span><i data-lucide="arrow-up-right"></i></button>
+          </div>
           <div class="home-assurance"><i data-lucide="shield-check"></i> Photos stay in your browser</div>
         </div>
         <div class="home-art" aria-hidden="true">
@@ -109,7 +124,7 @@ function showHome() {
         </div>
       </section>
       <div class="home-details">
-        <span><i data-lucide="sparkles"></i> Personalize every strip</span>
+      <span><i data-lucide="sparkles"></i> Personalize your print</span>
         <span><i data-lucide="download"></i> Save as PNG or PDF</span>
         <span><i data-lucide="lock-keyhole"></i> No account needed</span>
       </div>
@@ -123,7 +138,20 @@ function showHome() {
       <footer>Independent picture machine · made for your favorite people</footer>
     </main>
   `);
-  document.getElementById('enterBtn').onclick = showSetup;
+  document.getElementById('stripModeBtn').onclick = () => {
+    state.productMode = 'strip';
+    state.filter = FILTERS[0];
+    showSetup();
+  };
+  document.getElementById('instaxModeBtn').onclick = () => {
+    state.productMode = 'instax';
+    state.filter = FILTERS.find(f => f.id === 'fuji-400');
+    state.style = STYLES.find(s => s.id === 'polaroid');
+    state.theme = THEMES.find(t => t.id === 'classic');
+    state.label = '';
+    state.captureMode = 'auto';
+    showCameraLoading();
+  };
 }
 
 // ---------- SETUP ----------
@@ -153,6 +181,10 @@ function stylePreviewHTML(s) {
 }
 
 async function showSetup() {
+  if (state.productMode === 'instax') {
+    showCameraLoading();
+    return;
+  }
   const layoutCards = LAYOUTS.map(l => optionCard('layout', l, l.id === state.layout.id, layoutPreviewHTML(l))).join('');
   const styleCards = STYLES.map(s => optionCard('style', s, s.id === state.style.id, stylePreviewHTML(s))).join('');
   const themeCards = THEMES.map(t =>
@@ -166,7 +198,7 @@ async function showSetup() {
 
   render(`
     <button class="ghost back" id="backHome"><i data-lucide="arrow-left"></i> Home</button>
-    <div class="page-heading"><span>01 / Make it yours</span><strong>Build your strip <em>⚡</em></strong></div>
+    <div class="page-heading"><span>01 / Make it yours</span><strong>${state.productMode === 'instax' ? 'Build your Instax card' : 'Build your strip'} <em>✳</em></strong></div>
 
     <div class="field">
       <label class="section"><i data-lucide="eye"></i> Preview</label>
@@ -178,10 +210,10 @@ async function showSetup() {
       <select id="cameraSelect" aria-label="Choose a camera"><option>Finding cameras…</option></select>
     </div>
 
-    <div class="field">
+    ${state.productMode === 'strip' ? `<div class="field">
       <label class="section"><i data-lucide="gallery-vertical-end"></i> Strip layout</label>
       <div class="grid">${layoutCards}</div>
-    </div>
+    </div>` : '<p class="mode-note">One portrait photo, framed as an Instax Mini keepsake.</p>'}
 
     <div class="field">
       <label class="section"><i data-lucide="frame"></i> Strip style</label>
@@ -252,10 +284,12 @@ async function updatePreview() {
 // Shared renderer used by both the live setup preview and the final downloadable strip,
 // so what you see while picking options is exactly what you get.
 function drawComposedStrip(canvas, { scale, cellDrawer, isPreview }) {
-  const { layout, theme, style, font, fontSize, label } = state;
+  const { theme, style, font, fontSize, label } = state;
+  const layout = activeLayout();
   const cols = layout.cols, rows = Math.ceil(layout.shots / cols);
   const baseCellW = (cols >= 4 ? 150 : 220) * scale;
-  const baseCellH = Math.round(baseCellW / TARGET_ASPECT);
+  const aspect = state.productMode === 'instax' ? 3 / 4 : TARGET_ASPECT;
+  const baseCellH = Math.round(baseCellW / aspect);
   const border = style.border * scale;
   const cellOuterW = baseCellW + border * 2;
   const cellOuterH = baseCellH + border * (style.id === 'polaroid' ? 2.6 : 2);
@@ -367,33 +401,33 @@ async function showCameraLoading() {
       <p class="msg" role="alert">${message}</p>
       <div class="controls"><button id="backSetupBtn"><i data-lucide="arrow-left"></i> Back to setup</button><button class="primary" id="retryBtn"><i data-lucide="rotate-ccw"></i> Try again</button></div>`);
     document.getElementById('retryBtn').onclick = showCameraLoading;
-    document.getElementById('backSetupBtn').onclick = showSetup;
+    document.getElementById('backSetupBtn').onclick = () => state.productMode === 'instax' ? showHome() : showSetup();
   }
 }
 
 // ---------- CAPTURE ----------
 function showCapture() {
-  const filterOptions = FILTERS.map(f => `<button type="button" class="capture-filter ${f.id === state.filter.id ? 'selected' : ''}" data-filter="${f.id}" aria-pressed="${f.id === state.filter.id}">${esc(f.name)}</button>`).join('');
+  const filterOptions = filtersForCurrentMode().map(f => `<button type="button" class="capture-filter ${f.id === state.filter.id ? 'selected' : ''}" data-filter="${f.id}" aria-pressed="${f.id === state.filter.id}">${esc(f.name)}</button>`).join('');
   render(`
-    <div class="page-heading"><span>02 / Strike a pose</span><strong>Camera ready</strong></div>
-    <div class="stage" id="stage">
+    <div class="page-heading"><span>02 / Strike a pose</span><strong>${state.productMode === 'instax' ? 'Instax Mini ready' : 'Camera ready'}</strong></div>
+    <div class="stage ${state.productMode === 'instax' ? 'stage-instax' : ''}" id="stage">
       <video id="video" autoplay playsinline muted style="filter:${state.filter.css}"></video>
       <div class="flash" id="flash"></div>
       <div class="count" id="count"></div>
     </div>
     <div class="capture-progress" id="captureProgress" role="status" aria-live="polite">Camera preview is ready</div>
-    <div class="controls capture-actions"><button class="primary capture-start" id="startBtn"><i data-lucide="aperture"></i> Start (${state.layout.shots} shots)</button></div>
+    <div class="controls capture-actions"><button class="primary capture-start" id="startBtn"><i data-lucide="aperture"></i> ${state.productMode === 'instax' ? 'Take one photo' : `Start (${activeShotCount()} shots)`}</button></div>
     <section class="capture-tools" aria-label="Camera filters">
       <div class="capture-section-head"><strong>Live filter</strong><span>Changes apply to the next photo</span></div>
       <div class="capture-filter-list">${filterOptions}</div>
     </section>
-    <section class="capture-tools" aria-label="Capture mode">
-      <div class="capture-section-head"><strong>Capture mode</strong><span>${state.layout.shots} photos for ${esc(state.layout.name)}</span></div>
+    ${state.productMode === 'strip' ? `<section class="capture-tools" aria-label="Capture mode">
+      <div class="capture-section-head"><strong>Capture mode</strong><span>${activeShotCount()} ${activeShotCount() === 1 ? 'photo' : 'photos'}${state.productMode === 'strip' ? ` for ${esc(state.layout.name)}` : ''}</span></div>
       <div class="capture-mode-list">
         <button type="button" class="capture-mode ${state.captureMode === 'auto' ? 'selected' : ''}" data-mode="auto" aria-pressed="${state.captureMode === 'auto'}"><i data-lucide="timer"></i><span><strong>Countdown</strong><small>Automatically take each photo</small></span></button>
         <button type="button" class="capture-mode ${state.captureMode === 'manual' ? 'selected' : ''}" data-mode="manual" aria-pressed="${state.captureMode === 'manual'}"><i data-lucide="hand"></i><span><strong>Tap each photo</strong><small>Capture when you’re ready</small></span></button>
       </div>
-    </section>
+    </section>` : ''}
     <section class="capture-tools" aria-label="Countdown duration">
       <div class="capture-section-head"><strong>Countdown</strong><span>Seconds before every photo</span></div>
       <div class="countdown-options">
@@ -401,7 +435,7 @@ function showCapture() {
       </div>
     </section>
     <section class="capture-shots" aria-label="Captured photos">
-      <div class="capture-section-head"><strong>Your captures</strong><span id="captureCount">0 of ${state.layout.shots}</span></div>
+      <div class="capture-section-head"><strong>Your captures</strong><span id="captureCount">0 of ${activeShotCount()}</span></div>
       <div class="capture-thumbs" id="captureThumbs"></div>
     </section>
   `);
@@ -415,8 +449,8 @@ function showCapture() {
     try { await video.play(); } catch (e) {}
     startButton.disabled = false;
     startButton.innerHTML = state.captureMode === 'manual'
-      ? `<i data-lucide="aperture"></i> Start manual capture (${state.layout.shots})`
-      : `<i data-lucide="aperture"></i> Start (${state.layout.shots} shots)`;
+      ? `<i data-lucide="aperture"></i> Start manual capture (${activeShotCount()})`
+      : `<i data-lucide="aperture"></i> ${state.productMode === 'instax' ? 'Take one photo' : `Start (${activeShotCount()} shots)`}`;
     icons();
   };
   if (video.readyState >= 2) enableCapture();
@@ -443,8 +477,8 @@ function showCapture() {
         item.setAttribute('aria-pressed', String(selected));
       });
       startButton.innerHTML = state.captureMode === 'manual'
-        ? `<i data-lucide="aperture"></i> Start manual capture (${state.layout.shots})`
-        : `<i data-lucide="aperture"></i> Start (${state.layout.shots} shots)`;
+        ? `<i data-lucide="aperture"></i> Start manual capture (${activeShotCount()})`
+        : `<i data-lucide="aperture"></i> ${state.productMode === 'instax' ? 'Take one photo' : `Start (${activeShotCount()} shots)`}`;
       icons();
     };
   });
@@ -471,18 +505,18 @@ async function runSequence(video) {
   const countEl = document.getElementById('count');
   const progress = document.getElementById('captureProgress');
   state.shots = [];
-  for (let i = 0; i < state.layout.shots; i++) {
+  for (let i = 0; i < activeShotCount(); i++) {
     if (state.captureMode === 'auto') {
-      progress.textContent = `Photo ${i + 1} of ${state.layout.shots} · get ready`;
+      progress.textContent = `Photo ${i + 1} of ${activeShotCount()} · get ready`;
       for (let n = state.countdownSeconds; n >= 1; n--) { countEl.textContent = n; await sleep(1000); }
     } else {
-      progress.textContent = `Photo ${i + 1} of ${state.layout.shots} · tap when you’re ready`;
+      progress.textContent = `Photo ${i + 1} of ${activeShotCount()} · tap when you’re ready`;
       startButton.disabled = false;
-      startButton.innerHTML = `<i data-lucide="camera"></i> Take photo ${i + 1} of ${state.layout.shots}`;
+      startButton.innerHTML = `<i data-lucide="camera"></i> Take photo ${i + 1} of ${activeShotCount()}`;
       icons();
       await new Promise(resolve => { startButton.onclick = resolve; });
       startButton.disabled = true;
-      for (let n = state.countdownSeconds; n >= 1; n--) { countEl.textContent = n; progress.textContent = `Photo ${i + 1} of ${state.layout.shots} in ${n}…`; await sleep(1000); }
+      for (let n = state.countdownSeconds; n >= 1; n--) { countEl.textContent = n; progress.textContent = `Photo ${i + 1} of ${activeShotCount()} in ${n}…`; await sleep(1000); }
     }
     countEl.textContent = '';
     flash.classList.add('on'); flash.classList.remove('off');
@@ -491,14 +525,15 @@ async function runSequence(video) {
     state.shots.push(captureFrame(video));
     const thumb = document.createElement('canvas');
     thumb.className = 'capture-thumb';
-    thumb.width = 160;
-    thumb.height = 120;
+    thumb.width = state.productMode === 'instax' ? 120 : 160;
+    thumb.height = state.productMode === 'instax' ? 160 : 120;
     thumb.getContext('2d').drawImage(state.shots[i], 0, 0, thumb.width, thumb.height);
     thumb.setAttribute('role', 'img');
     thumb.setAttribute('aria-label', `Captured photo ${i + 1}`);
     document.getElementById('captureThumbs').appendChild(thumb);
-    document.getElementById('captureCount').textContent = `${state.shots.length} of ${state.layout.shots}`;
-    progress.textContent = `Photo ${i + 1} of ${state.layout.shots} captured`;
+    if (state.productMode === 'instax') thumb.classList.add('capture-thumb-instax');
+    document.getElementById('captureCount').textContent = `${state.shots.length} of ${activeShotCount()}`;
+    progress.textContent = `Photo ${i + 1} of ${activeShotCount()} captured`;
     await sleep(300);
   }
   state.capturing = false;
@@ -509,12 +544,13 @@ async function runSequence(video) {
 // (matching CSS object-fit:cover, center-cropped), so capture == what you saw.
 function captureFrame(video) {
   const vw = video.videoWidth, vh = video.videoHeight;
+  const targetAspect = state.productMode === 'instax' ? 3 / 4 : TARGET_ASPECT;
   const videoAspect = vw / vh;
   let sx, sy, sw, sh;
-  if (videoAspect > TARGET_ASPECT) {
-    sh = vh; sw = vh * TARGET_ASPECT; sx = (vw - sw) / 2; sy = 0;
+  if (videoAspect > targetAspect) {
+    sh = vh; sw = vh * targetAspect; sx = (vw - sw) / 2; sy = 0;
   } else {
-    sw = vw; sh = vw / TARGET_ASPECT; sx = 0; sy = (vh - sh) / 2;
+    sw = vw; sh = vw / targetAspect; sx = 0; sy = (vh - sh) / 2;
   }
   const c = document.createElement('canvas');
   c.width = Math.round(sw); c.height = Math.round(sh);
@@ -537,7 +573,7 @@ async function showBuilding() {
 // ---------- RESULT ----------
 function showResult() {
   render(`
-    <div class="page-heading"><span>03 / Fresh from the booth</span><strong>Your strip is ready</strong></div>
+    <div class="page-heading"><span>03 / Fresh from the booth</span><strong>${state.productMode === 'instax' ? 'Your Instax Mini is ready' : 'Your strip is ready'}</strong></div>
     <canvas id="strip"></canvas>
     <div class="controls">
       <button id="retakeBtn"><i data-lucide="rotate-ccw"></i> Retake</button>
@@ -545,7 +581,7 @@ function showResult() {
       <button class="primary" id="downloadPdfBtn"><i data-lucide="file-down"></i> PDF</button>
     </div>
     <p class="save-status" id="saveStatus" role="status" aria-live="polite"></p>
-    <button class="ghost result-reset" id="newSessionBtn"><i data-lucide="settings-2"></i> Start over with a new setup</button>
+    <button class="ghost result-reset" id="newSessionBtn"><i data-lucide="${state.productMode === 'instax' ? 'camera' : 'settings-2'}"></i> ${state.productMode === 'instax' ? 'Take another photo' : 'Start over with a new setup'}</button>
   `);
   const canvas = document.getElementById('strip');
   const photoDrawer = (ctx, x, y, w, h, i) => { ctx.drawImage(state.shots[i], x, y, w, h); };
@@ -554,7 +590,7 @@ function showResult() {
   document.getElementById('retakeBtn').onclick = showCameraLoading;
   document.getElementById('downloadPngBtn').onclick = () => downloadStrip('png');
   document.getElementById('downloadPdfBtn').onclick = () => downloadStrip('pdf');
-  document.getElementById('newSessionBtn').onclick = showSetup;
+  document.getElementById('newSessionBtn').onclick = state.productMode === 'instax' ? showCameraLoading : showSetup;
 }
 
 async function saveBlob(blob, filename) {
@@ -575,7 +611,8 @@ function exportFilename(format) {
   const now = new Date();
   const pad = value => String(value).padStart(2, '0');
   const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}-${String(now.getMilliseconds()).padStart(3, '0')}`;
-  return `prizzabooth-strip-${stamp}.${format}`;
+  const product = state.productMode === 'instax' ? 'instax-mini' : 'strip';
+  return `prizzabooth-${product}-${stamp}.${format}`;
 }
 
 async function downloadStrip(format) {
