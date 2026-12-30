@@ -307,6 +307,9 @@ button.capture-mode strong { font-size: .84rem; font-weight: 600; }
 button.capture-mode small { color: var(--ink-soft); font-size: .72rem; font-weight: 400; }
 button.capture-mode.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 15%, transparent); }
 button.capture-mode.selected > svg { color: var(--accent-strong); }
+.countdown-options { display: flex; flex-wrap: wrap; gap: 8px; }
+button.countdown-choice { min-height: 37px; min-width: 70px; padding: 0 14px; border-radius: 999px; color: var(--ink-soft); font-size: .8rem; }
+button.countdown-choice.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); color: var(--ink); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent); }
 .capture-thumbs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px; min-height: 54px; }
 .capture-thumb { display: block; width: 100%; aspect-ratio: 4/3; object-fit: cover; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-muted); }
 .controls { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 20px; }

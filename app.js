@@ -8,6 +8,10 @@ const FILTERS = [
   { id: 'vivid', name: 'Vivid',         css: 'saturate(1.6) contrast(1.1)' },
   { id: 'cool',  name: 'Cool',          css: 'hue-rotate(15deg) saturate(1.2) brightness(1.05)' },
   { id: 'warm',  name: 'Warm',          css: 'sepia(0.25) saturate(1.3) brightness(1.05)' },
+  { id: 'film-gold', name: 'Film Gold', css: 'sepia(.18) saturate(1.22) contrast(1.04) brightness(1.02) hue-rotate(-5deg)' },
+  { id: 'film-soft', name: 'Soft Film', css: 'saturate(.78) contrast(.94) brightness(1.04)' },
+  { id: 'film-fade', name: 'Fade', css: 'sepia(.12) saturate(.82) contrast(.84) brightness(1.08)' },
+  { id: 'film-cool', name: 'Film Cool', css: 'saturate(.9) contrast(1.03) hue-rotate(8deg)' },
 ];
 const THEMES = [
   { id: 'classic',    name: 'Classic White', bg: '#ffffff', text: '#1a1a1a' },
@@ -45,7 +49,7 @@ const QR_INFO_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA4QAAACRCAIAA
 const state = {
   layout: LAYOUTS[0], filter: FILTERS[0], theme: THEMES[0], style: STYLES[0],
   label: '', font: FONTS[0], fontSize: 20,
-  cameraId: null, stream: null, shots: [], captureMode: 'auto', capturing: false,
+  cameraId: null, stream: null, shots: [], captureMode: 'auto', countdownSeconds: 3, capturing: false,
 };
 const screen = document.getElementById('screen');
 
@@ -390,6 +394,12 @@ function showCapture() {
         <button type="button" class="capture-mode ${state.captureMode === 'manual' ? 'selected' : ''}" data-mode="manual" aria-pressed="${state.captureMode === 'manual'}"><i data-lucide="hand"></i><span><strong>Tap each photo</strong><small>Capture when you’re ready</small></span></button>
       </div>
     </section>
+    <section class="capture-tools" aria-label="Countdown duration">
+      <div class="capture-section-head"><strong>Countdown</strong><span>Seconds before every photo</span></div>
+      <div class="countdown-options">
+        ${[3, 5, 10].map(seconds => `<button type="button" class="countdown-choice ${state.countdownSeconds === seconds ? 'selected' : ''}" data-seconds="${seconds}" aria-pressed="${state.countdownSeconds === seconds}">${seconds} sec</button>`).join('')}
+      </div>
+    </section>
     <section class="capture-shots" aria-label="Captured photos">
       <div class="capture-section-head"><strong>Your captures</strong><span id="captureCount">0 of ${state.layout.shots}</span></div>
       <div class="capture-thumbs" id="captureThumbs"></div>
@@ -438,6 +448,17 @@ function showCapture() {
       icons();
     };
   });
+  screen.querySelectorAll('.countdown-choice').forEach(button => {
+    button.onclick = () => {
+      if (state.capturing) return;
+      state.countdownSeconds = Number(button.dataset.seconds);
+      screen.querySelectorAll('.countdown-choice').forEach(item => {
+        const selected = item === button;
+        item.classList.toggle('selected', selected);
+        item.setAttribute('aria-pressed', String(selected));
+      });
+    };
+  });
 }
 
 async function runSequence(video) {
@@ -445,6 +466,7 @@ async function runSequence(video) {
   startButton.disabled = true;
   state.capturing = true;
   screen.querySelectorAll('.capture-mode').forEach(button => { button.disabled = true; });
+  screen.querySelectorAll('.countdown-choice').forEach(button => { button.disabled = true; });
   const flash = document.getElementById('flash');
   const countEl = document.getElementById('count');
   const progress = document.getElementById('captureProgress');
@@ -452,7 +474,7 @@ async function runSequence(video) {
   for (let i = 0; i < state.layout.shots; i++) {
     if (state.captureMode === 'auto') {
       progress.textContent = `Photo ${i + 1} of ${state.layout.shots} · get ready`;
-      for (let n = 3; n >= 1; n--) { countEl.textContent = n; await sleep(650); }
+      for (let n = state.countdownSeconds; n >= 1; n--) { countEl.textContent = n; await sleep(1000); }
     } else {
       progress.textContent = `Photo ${i + 1} of ${state.layout.shots} · tap when you’re ready`;
       startButton.disabled = false;
@@ -460,7 +482,7 @@ async function runSequence(video) {
       icons();
       await new Promise(resolve => { startButton.onclick = resolve; });
       startButton.disabled = true;
-      for (let n = 3; n >= 1; n--) { countEl.textContent = n; progress.textContent = `Photo ${i + 1} of ${state.layout.shots} in ${n}…`; await sleep(1000); }
+      for (let n = state.countdownSeconds; n >= 1; n--) { countEl.textContent = n; progress.textContent = `Photo ${i + 1} of ${state.layout.shots} in ${n}…`; await sleep(1000); }
     }
     countEl.textContent = '';
     flash.classList.add('on'); flash.classList.remove('off');
@@ -549,6 +571,13 @@ async function saveBlob(blob, filename) {
   catch (e) { /* declined or unavailable: no retry */ }
 }
 
+function exportFilename(format) {
+  const now = new Date();
+  const pad = value => String(value).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}-${String(now.getMilliseconds()).padStart(3, '0')}`;
+  return `prizzabooth-strip-${stamp}.${format}`;
+}
+
 async function downloadStrip(format) {
   const btnId = format === 'pdf' ? 'downloadPdfBtn' : 'downloadPngBtn';
   const btn = document.getElementById(btnId);
@@ -561,14 +590,14 @@ async function downloadStrip(format) {
     let blob;
     if (format === 'png') {
       blob = await new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Could not create the PNG file.')), 'image/png'));
-      await saveBlob(blob, 'prizzabooth-strip.png');
+      await saveBlob(blob, exportFilename('png'));
     } else {
       const { jsPDF } = window.jspdf;
       const orientation = canvas.width > canvas.height ? 'landscape' : 'portrait';
       const pdf = new jsPDF({ orientation, unit: 'px', format: [canvas.width, canvas.height] });
       pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, canvas.width, canvas.height);
       blob = pdf.output('blob');
-      await saveBlob(blob, 'prizzabooth-strip.pdf');
+      await saveBlob(blob, exportFilename('pdf'));
     }
     if (status) status.textContent = 'Your download is ready.';
   } catch (e) {
