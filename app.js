@@ -141,6 +141,7 @@ function showHome() {
   document.getElementById('stripModeBtn').onclick = () => {
     state.productMode = 'strip';
     state.filter = FILTERS[0];
+    state.countdownSeconds = 3;
     showSetup();
   };
   document.getElementById('instaxModeBtn').onclick = () => {
@@ -357,7 +358,7 @@ function drawComposedStrip(canvas, { scale, cellDrawer, isPreview }) {
 }
 
 async function refreshCameraList() {
-  const select = document.getElementById('cameraSelect');
+  const select = document.getElementById('cameraSelect') || document.getElementById('instaxCameraSelect');
   if (!select) return;
   try {
     if (!navigator.mediaDevices?.enumerateDevices) throw new Error('Camera listing unavailable');
@@ -367,11 +368,14 @@ async function refreshCameraList() {
       select.innerHTML = `<option value="">Default camera</option>`;
       return;
     }
-    select.innerHTML = cams.map((c, i) =>
+    select.innerHTML = `<option value="">Default camera</option>` + cams.map((c, i) =>
       `<option value="${esc(c.deviceId)}">${esc(c.label || 'Camera ' + (i + 1))}</option>`
     ).join('');
     if (state.cameraId) select.value = state.cameraId;
-    select.onchange = (e) => { state.cameraId = e.target.value || null; };
+    select.onchange = (e) => {
+      state.cameraId = e.target.value || null;
+      if (select.id === 'instaxCameraSelect') showCameraLoading();
+    };
   } catch (e) {
     select.innerHTML = `<option value="">Default camera</option>`;
   }
@@ -379,6 +383,8 @@ async function refreshCameraList() {
 
 // ---------- CAMERA LOADING ----------
 async function showCameraLoading() {
+  if (state.stream) state.stream.getTracks().forEach(track => track.stop());
+  state.stream = null;
   render(`<div class="loading" role="status" aria-live="polite"><div class="spinner"></div><p>Connecting to your camera…</p></div>`);
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
@@ -391,6 +397,8 @@ async function showCameraLoading() {
     else videoConstraints.facingMode = 'user';
     const constraints = { audio: false, video: videoConstraints };
     state.stream = await navigator.mediaDevices.getUserMedia(constraints);
+    const activeDeviceId = state.stream.getVideoTracks()[0]?.getSettings?.().deviceId;
+    if (activeDeviceId) state.cameraId = activeDeviceId;
     showCapture();
   } catch (e) {
     const message = e.name === 'NotAllowedError' ? 'Camera access is blocked. Allow camera access in your browser settings, then try again.'
@@ -418,6 +426,10 @@ function showCapture() {
     </div>
     <div class="capture-progress" id="captureProgress" role="status" aria-live="polite">Camera preview is ready</div>
     <div class="controls capture-actions"><button class="primary capture-start" id="startBtn"><i data-lucide="aperture"></i> ${state.productMode === 'instax' ? 'Take one photo' : `Start (${activeShotCount()} shots)`}</button></div>
+    ${state.productMode === 'instax' ? `<section class="capture-tools instax-camera-field" aria-label="Camera selection">
+      <div class="capture-section-head"><strong>Camera</strong><span>Choose your camera</span></div>
+      <select id="instaxCameraSelect" aria-label="Choose a camera"><option>Finding cameras…</option></select>
+    </section>` : ''}
     <section class="capture-tools" aria-label="Camera filters">
       <div class="capture-section-head"><strong>Live filter</strong><span>Changes apply to the next photo</span></div>
       <div class="capture-filter-list">${filterOptions}</div>
@@ -432,7 +444,7 @@ function showCapture() {
     <section class="capture-tools" aria-label="Countdown duration">
       <div class="capture-section-head"><strong>Countdown</strong><span>Seconds before every photo</span></div>
       <div class="countdown-options">
-        ${[0, 3, 5, 10].map(seconds => `<button type="button" class="countdown-choice ${state.countdownSeconds === seconds ? 'selected' : ''}" data-seconds="${seconds}" aria-pressed="${state.countdownSeconds === seconds}">${seconds === 0 ? 'No countdown' : `${seconds} sec`}</button>`).join('')}
+        ${(state.productMode === 'instax' ? [0, 3, 5, 10] : [3, 5, 10]).map(seconds => `<button type="button" class="countdown-choice ${state.countdownSeconds === seconds ? 'selected' : ''}" data-seconds="${seconds}" aria-pressed="${state.countdownSeconds === seconds}">${seconds === 0 ? 'No countdown' : `${seconds} sec`}</button>`).join('')}
       </div>
     </section>
     <section class="capture-shots" aria-label="Captured photos">
@@ -463,6 +475,7 @@ function showCapture() {
   };
   if (video.readyState >= 2) enableCapture();
   else video.onloadedmetadata = enableCapture;
+  if (state.productMode === 'instax') refreshCameraList();
   startButton.onclick = () => runSequence(video);
   screen.querySelectorAll('.capture-filter').forEach(button => {
     button.onclick = () => {
