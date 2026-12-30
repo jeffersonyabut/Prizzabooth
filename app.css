@@ -134,6 +134,7 @@ button.home-mode-choice small { color: var(--ink-soft); font-size: .75rem; font-
 button.home-mode-choice > svg:first-child { color: var(--accent-strong); }
 button.home-mode-choice > svg:last-child { width: 15px; height: 15px; color: var(--ink-soft); }
 button.home-mode-choice.primary small { color: rgba(255,255,255,.84); }
+button.home-mode-choice.primary > svg { color: #fff; }
 .mode-note { margin: -10px 0 26px; padding: 12px 14px; border-radius: 12px; background: var(--surface-muted); color: var(--ink-soft); font-size: .88rem; }
 .home-cta svg:last-child { width: 15px; height: 15px; margin-left: 3px; opacity: .75; }
 .home-assurance { display: flex; align-items: center; gap: 7px; margin-top: 19px; color: var(--ink-soft); font-size: .78rem; }
