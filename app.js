@@ -262,6 +262,8 @@ function drawComposedStrip(canvas, { scale, cellDrawer, isPreview }) {
   canvas.width = Math.round(cols * cellOuterW + (cols + 1) * gap + pad * 2 - gap);
   canvas.height = Math.round(pad + rows * cellOuterH + (rows - 1) * gap + footerH);
   const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   ctx.fillStyle = style.film ? '#111111' : theme.bg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -342,7 +344,14 @@ async function showCameraLoading() {
   render(`<div class="loading" role="status" aria-live="polite"><div class="spinner"></div><p>Connecting to your camera…</p></div>`);
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
-    const constraints = { audio: false, video: state.cameraId ? { deviceId: { exact: state.cameraId } } : { facingMode: 'user' } };
+    const videoConstraints = {
+      width: { ideal: 1920 },
+      height: { ideal: 1080 },
+      frameRate: { ideal: 30, max: 30 },
+    };
+    if (state.cameraId) videoConstraints.deviceId = { exact: state.cameraId };
+    else videoConstraints.facingMode = 'user';
+    const constraints = { audio: false, video: videoConstraints };
     state.stream = await navigator.mediaDevices.getUserMedia(constraints);
     showCapture();
   } catch (e) {
@@ -369,6 +378,7 @@ function showCapture() {
       <div class="count" id="count"></div>
     </div>
     <div class="capture-progress" id="captureProgress" role="status" aria-live="polite">Camera preview is ready</div>
+    <div class="controls capture-actions"><button class="primary capture-start" id="startBtn"><i data-lucide="aperture"></i> Start (${state.layout.shots} shots)</button></div>
     <section class="capture-tools" aria-label="Camera filters">
       <div class="capture-section-head"><strong>Live filter</strong><span>Changes apply to the next photo</span></div>
       <div class="capture-filter-list">${filterOptions}</div>
@@ -384,7 +394,6 @@ function showCapture() {
       <div class="capture-section-head"><strong>Your captures</strong><span id="captureCount">0 of ${state.layout.shots}</span></div>
       <div class="capture-thumbs" id="captureThumbs"></div>
     </section>
-    <div class="controls"><button class="primary" id="startBtn"><i data-lucide="aperture"></i> Start (${state.layout.shots} shots)</button></div>
   `);
   const video = document.getElementById('video');
   const startButton = document.getElementById('startBtn');
@@ -518,7 +527,7 @@ function showResult() {
   `);
   const canvas = document.getElementById('strip');
   const photoDrawer = (ctx, x, y, w, h, i) => { ctx.drawImage(state.shots[i], x, y, w, h); };
-  drawComposedStrip(canvas, { scale: 1, cellDrawer: photoDrawer, isPreview: false });
+  drawComposedStrip(canvas, { scale: 3, cellDrawer: photoDrawer, isPreview: false });
 
   document.getElementById('retakeBtn').onclick = showCameraLoading;
   document.getElementById('downloadPngBtn').onclick = () => downloadStrip('png');
