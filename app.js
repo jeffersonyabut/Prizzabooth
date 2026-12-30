@@ -53,7 +53,7 @@ const QR_INFO_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA4QAAACRCAIAA
 const state = {
   layout: LAYOUTS[0], filter: FILTERS[0], theme: THEMES[0], style: STYLES[0],
   label: '', font: FONTS[0], fontSize: 20,
-  cameraId: null, stream: null, shots: [], productMode: 'strip', captureMode: 'auto', countdownSeconds: 3, capturing: false,
+  cameraId: null, stream: null, shots: [], mirrorCamera: true, productMode: 'strip', captureMode: 'auto', countdownSeconds: 3, capturing: false,
 };
 const screen = document.getElementById('screen');
 const INSTAX_LAYOUT = { id: 'instax', name: 'Instax Mini', shots: 1, cols: 1 };
@@ -397,8 +397,22 @@ async function showCameraLoading() {
     else videoConstraints.facingMode = 'user';
     const constraints = { audio: false, video: videoConstraints };
     state.stream = await navigator.mediaDevices.getUserMedia(constraints);
-    const activeDeviceId = state.stream.getVideoTracks()[0]?.getSettings?.().deviceId;
+    const activeTrack = state.stream.getVideoTracks()[0];
+    const settings = activeTrack?.getSettings?.() || {};
+    const activeDeviceId = settings.deviceId;
     if (activeDeviceId) state.cameraId = activeDeviceId;
+    if (settings.facingMode) {
+      state.mirrorCamera = settings.facingMode === 'user';
+    } else if (videoConstraints.facingMode) {
+      state.mirrorCamera = videoConstraints.facingMode === 'user';
+    } else if (activeDeviceId && navigator.mediaDevices?.enumerateDevices) {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const label = devices.find(device => device.deviceId === activeDeviceId)?.label?.toLowerCase() || '';
+        if (/back|rear|environment|world/.test(label)) state.mirrorCamera = false;
+        else if (/front|user|selfie|facetime/.test(label)) state.mirrorCamera = true;
+      } catch (e) {}
+    }
     showCapture();
   } catch (e) {
     const message = e.name === 'NotAllowedError' ? 'Camera access is blocked. Allow camera access in your browser settings, then try again.'
@@ -420,7 +434,7 @@ function showCapture() {
     ${state.productMode === 'instax' ? '<button class="ghost back" id="backWelcomeBtn"><i data-lucide="arrow-left"></i> Home</button>' : ''}
     <div class="page-heading"><span>02 / Strike a pose</span><strong>${state.productMode === 'instax' ? 'Instax Mini ready' : 'Camera ready'}</strong></div>
     <div class="stage ${state.productMode === 'instax' ? 'stage-instax' : ''}" id="stage">
-      <video id="video" autoplay playsinline muted style="filter:${state.filter.css}"></video>
+      <video id="video" autoplay playsinline muted style="filter:${state.filter.css};transform:${state.mirrorCamera ? 'scaleX(-1)' : 'none'}"></video>
       <div class="flash" id="flash"></div>
       <div class="count" id="count"></div>
     </div>
@@ -579,7 +593,7 @@ function captureFrame(video) {
   c.width = Math.round(sw); c.height = Math.round(sh);
   const ctx = c.getContext('2d');
   ctx.filter = state.filter.css;
-  ctx.translate(c.width, 0); ctx.scale(-1, 1);
+  if (state.mirrorCamera) { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
   ctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
   return c;
 }
