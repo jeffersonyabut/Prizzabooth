@@ -297,7 +297,7 @@ function drawComposedStrip(canvas, { scale, cellDrawer, isPreview }) {
   const gap = (style.film ? 4 : 10) * scale;
   const footerH = 90 * scale;
 
-  canvas.width = Math.round(cols * cellOuterW + (cols + 1) * gap + pad * 2 - gap);
+  canvas.width = Math.round(cols * cellOuterW + Math.max(0, cols - 1) * gap + pad * 2);
   canvas.height = Math.round(pad + rows * cellOuterH + (rows - 1) * gap + footerH);
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = true;
@@ -409,6 +409,7 @@ async function showCameraLoading() {
 function showCapture() {
   const filterOptions = filtersForCurrentMode().map(f => `<button type="button" class="capture-filter ${f.id === state.filter.id ? 'selected' : ''}" data-filter="${f.id}" aria-pressed="${f.id === state.filter.id}">${esc(f.name)}</button>`).join('');
   render(`
+    ${state.productMode === 'instax' ? '<button class="ghost back" id="backWelcomeBtn"><i data-lucide="arrow-left"></i> Home</button>' : ''}
     <div class="page-heading"><span>02 / Strike a pose</span><strong>${state.productMode === 'instax' ? 'Instax Mini ready' : 'Camera ready'}</strong></div>
     <div class="stage ${state.productMode === 'instax' ? 'stage-instax' : ''}" id="stage">
       <video id="video" autoplay playsinline muted style="filter:${state.filter.css}"></video>
@@ -431,7 +432,7 @@ function showCapture() {
     <section class="capture-tools" aria-label="Countdown duration">
       <div class="capture-section-head"><strong>Countdown</strong><span>Seconds before every photo</span></div>
       <div class="countdown-options">
-        ${[3, 5, 10].map(seconds => `<button type="button" class="countdown-choice ${state.countdownSeconds === seconds ? 'selected' : ''}" data-seconds="${seconds}" aria-pressed="${state.countdownSeconds === seconds}">${seconds} sec</button>`).join('')}
+        ${[0, 3, 5, 10].map(seconds => `<button type="button" class="countdown-choice ${state.countdownSeconds === seconds ? 'selected' : ''}" data-seconds="${seconds}" aria-pressed="${state.countdownSeconds === seconds}">${seconds === 0 ? 'No countdown' : `${seconds} sec`}</button>`).join('')}
       </div>
     </section>
     <section class="capture-shots" aria-label="Captured photos">
@@ -440,6 +441,13 @@ function showCapture() {
     </section>
   `);
   const video = document.getElementById('video');
+  const backWelcomeButton = document.getElementById('backWelcomeBtn');
+  if (backWelcomeButton) backWelcomeButton.onclick = () => {
+    if (state.capturing) return;
+    if (state.stream) state.stream.getTracks().forEach(track => track.stop());
+    state.stream = null;
+    showHome();
+  };
   const startButton = document.getElementById('startBtn');
   startButton.disabled = true;
   startButton.innerHTML = '<i data-lucide="loader-circle" class="spin-icon"></i> Preparing camera…';
@@ -501,13 +509,15 @@ async function runSequence(video) {
   state.capturing = true;
   screen.querySelectorAll('.capture-mode').forEach(button => { button.disabled = true; });
   screen.querySelectorAll('.countdown-choice').forEach(button => { button.disabled = true; });
+  const backWelcomeButton = document.getElementById('backWelcomeBtn');
+  if (backWelcomeButton) backWelcomeButton.disabled = true;
   const flash = document.getElementById('flash');
   const countEl = document.getElementById('count');
   const progress = document.getElementById('captureProgress');
   state.shots = [];
   for (let i = 0; i < activeShotCount(); i++) {
     if (state.captureMode === 'auto') {
-      progress.textContent = `Photo ${i + 1} of ${activeShotCount()} · get ready`;
+      progress.textContent = state.countdownSeconds ? `Photo ${i + 1} of ${activeShotCount()} · get ready` : `Photo ${i + 1} of ${activeShotCount()} · taking photo`;
       for (let n = state.countdownSeconds; n >= 1; n--) { countEl.textContent = n; await sleep(1000); }
     } else {
       progress.textContent = `Photo ${i + 1} of ${activeShotCount()} · tap when you’re ready`;
